@@ -10,6 +10,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <title>Salary Compass</title>
+<meta name="description" content="Salary Compass — personal salary, budget, and expense tracker powered by Supabase.">
 <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
@@ -483,6 +484,16 @@ const $=id=>document.getElementById(id),
       pct=(v,t)=>t>0?Math.round(v/t*100):0,
       bar=(v,t)=>`<div class="bar ${v>=t?'o':v>=t*.8?'w':''}"><i style="width:${Math.min(pct(v,t),100)}%"></i></div>`;
 
+const parseLocal = s => {
+  const [y, m, d] = String(s || '').split('-').map(Number);
+  return y && m && d ? new Date(y, m - 1, d) : new Date();
+};
+
+const csvCell = v => {
+  const s = String(v == null ? '' : v);
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
+
 const setLoading=on=>$('loader').classList.toggle('active',!!on);
 const toast=m=>{
   const e=$('msg');e.textContent=m;e.classList.add('show');
@@ -498,14 +509,7 @@ const goLogin=()=>{
   }
 };
 
-// Haptic feedback patterns (milliseconds, supported on Android browsers)
-const HAPTIC = {
-  tap: 10,
-  medium: 20,
-  success: [12, 40, 18],
-  warn: [25, 40, 25],
-  del: [30, 50, 30]
-};
+const HAPTIC = { tap: 10, medium: 20, success: [12, 40, 18], warn: [25, 40, 25], del: [30, 50, 30] };
 const haptic = (type = 'tap') => {
   if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
     try { navigator.vibrate(HAPTIC[type] || HAPTIC.tap); } catch (_) {}
@@ -513,29 +517,38 @@ const haptic = (type = 'tap') => {
 };
 
 // =========================================================
-// 2. SUPABASE DATA ADAPTER
+// 2. OPTIMIZED SUPABASE DATA ADAPTER (Single-table sync)
 // =========================================================
+async function fetchTable(name) {
+  if (name === 'Transactions') {
+    const { data, error } = await sb.from('transactions').select('*').order('date', { ascending: false });
+    if (error) throw error;
+    D.Transactions = (data || []).map(t => ({ ...t, amount: Number(t.amount) }));
+  } else if (name === 'Bills') {
+    const { data, error } = await sb.from('bills').select('*');
+    if (error) throw error;
+    D.Bills = (data || []).map(b => ({ ...b, amount: Number(b.amount), day: Number(b.day) }));
+  } else if (name === 'Goals') {
+    const { data, error } = await sb.from('goals').select('*');
+    if (error) throw error;
+    D.Goals = (data || []).map(g => ({ ...g, target: Number(g.target) }));
+  } else if (name === 'settings') {
+    const { data, error } = await sb.from('settings').select('*');
+    if (error) throw error;
+    const settings = {};
+    (data || []).forEach(r => settings[r.key] = r.value);
+    D.settings = settings;
+  }
+}
+
 async function getData() {
-  const [txRes, billsRes, goalsRes, setRes] = await Promise.all([
-    sb.from('transactions').select('*').order('date', { ascending: false }),
-    sb.from('bills').select('*'),
-    sb.from('goals').select('*'),
-    sb.from('settings').select('*')
+  await Promise.all([
+    fetchTable('Transactions'),
+    fetchTable('Bills'),
+    fetchTable('Goals'),
+    fetchTable('settings')
   ]);
-  if (txRes.error) throw txRes.error;
-  if (billsRes.error) throw billsRes.error;
-  if (goalsRes.error) throw goalsRes.error;
-  if (setRes.error) throw setRes.error;
-
-  const settings = {};
-  (setRes.data || []).forEach(r => settings[r.key] = r.value);
-
-  return {
-    Transactions: (txRes.data || []).map(t => ({ ...t, amount: Number(t.amount) })),
-    Bills: (billsRes.data || []).map(b => ({ ...b, amount: Number(b.amount), day: Number(b.day) })),
-    Goals: (goalsRes.data || []).map(g => ({ ...g, target: Number(g.target) })),
-    settings
-  };
+  return D;
 }
 
 async function run(fn, ...a) {
@@ -550,22 +563,35 @@ async function run(fn, ...a) {
         ? await sb.from(table).update(payload).eq('id', payload.id)
         : await sb.from(table).insert(payload);
       if (error) throw error;
+      await fetchTable(sheet);
     } else if (fn === 'remove') {
       const [sheet, id] = a;
       const { error } = await sb.from(TBL[sheet]).delete().eq('id', id);
       if (error) throw error;
+      await fetchTable(sheet);
     } else if (fn === 'setting') {
       const [key, value] = a;
       const row = { key, value: String(value) };
       if (USER && USER.id) row.user_id = USER.id;
       const { error } = await sb.from('settings').upsert(row, USER && USER.id ? { onConflict: 'user_id,key' } : undefined);
       if (error) throw error;
+      D.settings[key] = String(value);
+    } else if (fn === 'settingsBatch') {
+      const [obj] = a;
+      const rows = Object.entries(obj).map(([key, value]) => ({
+        key,
+        value: String(value),
+        ...(USER && USER.id ? { user_id: USER.id } : {})
+      }));
+      const { error } = await sb.from('settings').upsert(rows, USER && USER.id ? { onConflict: 'user_id,key' } : undefined);
+      if (error) throw error;
+      Object.entries(obj).forEach(([k, v]) => D.settings[k] = String(v));
     } else if (fn === 'importTx') {
       const [list] = a;
       const { error } = await sb.from('transactions').insert(list.slice(0, 500));
       if (error) throw error;
+      await fetchTable('Transactions');
     }
-    D = await getData();
     render();
   } catch (e) {
     haptic('warn');
@@ -587,7 +613,19 @@ const sal=()=>Number(D.settings.salary)||ms(ym()).inc,AL=()=>J('alloc',{em:30,lt
 function nextPay(){const n=new Date(),sd=Number(D.settings.salaryDay)||1;let d=new Date(n.getFullYear(),n.getMonth(),sd);if(d<=new Date(n.getFullYear(),n.getMonth(),n.getDate()))d=new Date(n.getFullYear(),n.getMonth()+1,sd);return d}
 function upcoming(){const out=[],n=new Date(),end=nextPay();for(let d=new Date(n.getFullYear(),n.getMonth(),n.getDate());d<end;d.setDate(d.getDate()+1))D.Bills.forEach(b=>{if(b.day===d.getDate())out.push({...b,on:dstr(d)})});return out}
 function catSpend(m){const c={};tx(m,'expense').forEach(t=>c[t.category]=(c[t.category]||0)+t.amount);tx(m,'refund').forEach(t=>c[t.category]=(c[t.category]||0)-t.amount);return c}
-function daily(){const m=ym(),s=sal();if(!s)return null;const life=Math.max(s-minSpend(),0)*AL().life/100,v=tx(m,'expense',t=>!t.essential),td=sum(v.filter(t=>t.date===today())),n=new Date(),dim=new Date(n.getFullYear(),n.getMonth()+1,0).getDate(),left=dim-n.getDate()+1,a=Math.max(life-(sum(v)-td),0)/left;return{a,td,left,rem:Math.max(a-td,0),lifeLeft:Math.max(life-sum(v),0)}}
+
+function daily(){
+  const m=ym(),s=sal();if(!s)return null;
+  const life=Math.max(s-minSpend(),0)*AL().life/100;
+  const v=tx(m,'expense',t=>!t.essential);
+  const td=sum(v.filter(t=>t.date===today()));
+  const n=new Date(),dim=new Date(n.getFullYear(),n.getMonth()+1,0).getDate();
+  const left=dim-n.getDate()+1;
+  const a=Math.max(life-(sum(v)-td),0)/left;
+  const rawRem=a-td;
+  return{a,td,left,rem:rawRem,over:rawRem<0,lifeLeft:Math.max(life-sum(v),0)};
+}
+
 function predict(){const m=ym(),e=new Date().getDate(),dim=new Date(new Date().getFullYear(),new Date().getMonth()+1,0).getDate(),r=ms(m),fx=sum(tx(m,'expense',t=>t.fixed))+r.debt,vr=r.spend-fx;return fx+vr/e*dim}
 function streak(){const all=D.Transactions.map(t=>t.date).sort();if(!all.length)return 0;let n=0;for(let d=new Date();dstr(d)>=all[0]&&n<365;d.setDate(d.getDate()-1)){if(D.Transactions.some(t=>t.date===dstr(d)&&t.type==='expense'&&!t.essential))break;n++}return n}
 const roundUp=()=>tx(ym(),'expense').reduce((s,t)=>s+(Math.ceil(t.amount/1000)*1000-t.amount),0);
@@ -616,9 +654,9 @@ function home(){
   ];
   $('home').innerHTML=`
     <div class="hero">
-      <small>You can spend today</small>
-      <div class="big">${d?rs(d.rem):'–'}</div>
-      <div class="sub">${d?`Daily allowance ${rs(d.a)} · spent today ${rs(d.td)} · ${d.left} days left`:'Set your salary in Plan to unlock your daily allowance.'}</div>
+      <small>${d && d.over ? "Over today's limit" : "You can spend today"}</small>
+      <div class="big" style="${d && d.over ? 'color:#fca5a5' : ''}">${d ? rs(Math.abs(d.rem)) : '–'}</div>
+      <div class="sub">${d ? `Daily allowance ${rs(d.a)} · spent today ${rs(d.td)} · ${d.left} days left` : 'Set your salary in Plan to unlock your daily allowance.'}</div>
     </div>
     ${al.length?`<div class="alert">${ICONS.alert}<div>${al.join('<br>')}</div></div>`:''}
     <div class="grid">
@@ -730,7 +768,7 @@ function goals(){
     ${D.Goals.map(g=>{
       const sv=sum(D.Transactions.filter(t=>t.type==='savings'&&t.category===g.name)),
             left=Math.max(g.target-sv,0),
-            mo=Math.max(1,Math.ceil((new Date(g.date)-n)/(864e5*30.4)));
+            mo=Math.max(1,Math.ceil((parseLocal(g.date)-n)/(864e5*30.4)));
       return`<div class="card">
         <div class="row" style="border:0;padding:0;margin-bottom:6px">
           <b style="font-size:16px">${esc(g.name)}</b>
@@ -873,14 +911,25 @@ document.addEventListener('click',async e=>{
     $('dlg').close();toast(edit?'Transaction updated':'Transaction saved');
   }
   else if(a==='del'){if(confirm('Delete this transaction?')){haptic('del');run('remove','Transactions',edit.id);$('dlg').close();toast('Deleted')}}
-  else if(a==='salary'){haptic('success');run('setting','salary',P($('s_sal').value));setTimeout(()=>run('setting','salaryDay',Math.min(28,Math.max(1,+$('s_day').value||1))),300);toast('Salary updated')}
+  else if(a==='salary'){
+    haptic('success');
+    run('settingsBatch',{
+      salary:P($('s_sal').value),
+      salaryDay:Math.min(28,Math.max(1,+$('s_day').value||1))
+    });
+    toast('Salary updated');
+  }
   else if(a==='alloc'){const o={};document.querySelectorAll('[data-al]').forEach(i=>o[i.dataset.al]=+i.value||0);if(Object.values(o).reduce((x,y)=>x+y,0)!==100){haptic('warn');return toast('Percentages must add up to 100')}haptic('success');run('setting','alloc',JSON.stringify(o));toast('Split saved')}
   else if(a==='budgets'){const o={};document.querySelectorAll('[data-bu]').forEach(i=>{if(+i.value>0)o[i.dataset.bu]=P(i.value)});haptic('success');run('setting','budgets',JSON.stringify(o));toast('Budgets saved')}
   else if(a==='addbill'){if(!$('b_n').value||!(P($('b_a').value)>0)){haptic('warn');return toast('Enter a name and amount')}haptic('success');run('save','Bills',{name:$('b_n').value,amount:P($('b_a').value),day:+$('b_d').value||1,category:$('b_c').value});toast('Bill added')}
   else if(a==='delbill'){haptic('del');run('remove','Bills',id);toast('Bill removed')}
   else if(a==='delgoal'){if(confirm('Remove this goal?')){haptic('del');run('remove','Goals',id);toast('Goal removed')}}
   else if(a==='addgoal'){if(!$('g_n').value||!(P($('g_t').value)>0)||!$('g_d').value){haptic('warn');return toast('Enter a name, target and date')}haptic('success');run('save','Goals',{name:$('g_n').value,target:P($('g_t').value),date:$('g_d').value});toast('Goal added')}
-  else if(a==='exp'){haptic('tap');$('csv').value='date,type,category,amount,note\n'+D.Transactions.map(t=>[t.date,t.type,t.category,t.amount/100,String(t.note).replace(/,/g,' ')].join(',')).join('\n');toast('Exported to text box')}
+  else if(a==='exp'){
+    haptic('tap');
+    $('csv').value='date,type,category,amount,note\n'+D.Transactions.map(t=>[t.date,t.type,t.category,t.amount/100,t.note].map(csvCell).join(',')).join('\n');
+    toast('Exported to text box');
+  }
   else if(a==='imp'){
     const L=$('csv').value.split('\n').map(l=>l.split(',')),o=[];
     L.forEach(c=>{if(c.length<4||!/^\d{4}-\d{2}-\d{2}$/.test(c[0].trim())||!TY[c[1].trim()])return;o.push({date:c[0].trim(),type:c[1].trim(),category:c[2].trim(),amount:P(c[3]),account:'Bank',essential:false,fixed:false,note:c.slice(4).join(' ').trim()})});
@@ -910,7 +959,7 @@ show('home');
       return;
     }
     USER = session.user;
-    D = await getData();
+    await getData();
     render();
   } catch (e) {
     render();
