@@ -411,6 +411,9 @@ dialog::backdrop{background:rgba(8,18,14,.55);backdrop-filter:blur(4px);animatio
   transition:opacity .25s ease, transform .3s cubic-bezier(.22,1,.36,1);
 }
 #msg.show{opacity:1;transform:translateX(-50%) translateY(0)}
+#msg.pos{border-color:color-mix(in srgb,var(--in) 65%,transparent);background:linear-gradient(135deg,#0f2920,#164231)}
+#msg.warn{border-color:color-mix(in srgb,var(--warn) 75%,transparent);background:linear-gradient(135deg,#2e220d,#3d2b0b)}
+#msg.info{border-color:rgba(96,165,250,.55);background:linear-gradient(135deg,#10233d,#153054)}
 
 .page{display:none}
 .page.on{display:block;animation:fadeUp .35s cubic-bezier(.22,1,.36,1) both}
@@ -595,10 +598,49 @@ const csvCell = v => {
 };
 
 const setLoading=on=>$('loader').classList.toggle('active',!!on);
-const toast=m=>{
-  const e=$('msg');e.textContent=m;e.classList.add('show');
-  clearTimeout(toastTimer);toastTimer=setTimeout(()=>e.classList.remove('show'),2600);
+
+const toast=(m,tone='',ms=3000)=>{
+  const e=$('msg');
+  e.textContent=m;
+  e.className='show'+(tone?' '+tone:'');
+  clearTimeout(toastTimer);
+  toastTimer=setTimeout(()=>e.classList.remove('show'),ms);
 };
+
+const MOTIV={
+  income:['Payday vibes! Make it work for you.','Income logged — pay yourself first.','Nice! Another step toward your goals.','Money in. Time to plan it wisely.'],
+  expenseEss:['Essentials covered — smart planning.','Bill logged. One less thing to track.','Keeping the basics on track.'],
+  expenseVar:['Logged! Spend mindfully.','Every small save adds up.','Enjoy it — just keep an eye on the budget.','Tracked! Awareness is half the battle.'],
+  savings:['Future you will thank you for this.','Great move! Your safety net just grew.','Consistency beats perfection. Keep going!','Wealth is built one save at a time.'],
+  investment:['Money working for you — love to see it.','Planting seeds for tomorrow.','Long-term thinking pays off.'],
+  debt:['One step closer to debt-free!','Freedom feels good — keep chipping away.'],
+  refund:['Nice — money back in your pocket!','Refund logged and added back to your balance.'],
+  transfer:['Transfer logged.']
+};
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+
+function smartMsg(type,ess,cat,amt){
+  if(type==='income') return {m:pick(MOTIV.income),t:'pos'};
+  if(type==='savings'){
+    const g=D.Goals.find(x=>x.name===cat);
+    if(g){
+      const saved=sum(D.Transactions.filter(x=>x.type==='savings'&&x.category===g.name))+amt;
+      if(saved>=g.target) return {m:`Goal reached! ${g.name} is 100% funded.`,t:'pos'};
+    }
+    return {m:pick(MOTIV.savings),t:'pos'};
+  }
+  if(type==='investment') return {m:pick(MOTIV.investment),t:'pos'};
+  if(type==='debt') return {m:pick(MOTIV.debt),t:'pos'};
+  if(type==='refund') return {m:pick(MOTIV.refund),t:'pos'};
+  if(type==='transfer') return {m:pick(MOTIV.transfer),t:'info'};
+  if(type==='expense'){
+    if(ess) return {m:pick(MOTIV.expenseEss),t:'info'};
+    const d=daily();
+    if(d && (d.rem - amt) < 0) return {m:"Logged — you're slightly over today's limit.",t:'warn'};
+    return {m:pick(MOTIV.expenseVar),t:'warn'};
+  }
+  return {m:'Transaction saved',t:''};
+}
 
 // Custom categories helpers
 const customCats=()=>{try{const p=JSON.parse(D.settings.customCats||'{}');return{expense:Array.isArray(p.expense)?p.expense:[],income:Array.isArray(p.income)?p.income:[]}}catch(e){return{expense:[],income:[]}}};
@@ -719,7 +761,7 @@ async function run(fn, ...a) {
     render();
   } catch (e) {
     haptic('warn');
-    toast(e.message || 'Database error');
+    toast(e.message || 'Database error', 'warn');
   } finally {
     setLoading(false);
   }
@@ -1166,57 +1208,65 @@ document.addEventListener('click',async e=>{
   else if(a==='close'){haptic('tap');$('dlg').close()}
   else if(a==='edit'){haptic('tap');openTx(D.Transactions.find(t=>t.id===id))}
   else if(a==='save'){
-    const am=P($('f_amt').value);if(am<=0){haptic('warn');return toast('Enter an amount greater than zero')}
+    const am=P($('f_amt').value);if(am<=0){haptic('warn');return toast('Enter an amount greater than zero','warn')}
     haptic('success');
     const t=$('f_type').value;
-    run('save','Transactions',{id:edit&&edit.id,date:$('f_date').value||today(),type:t,category:$('f_cat').value,amount:am,account:$('f_acc').value,essential:t==='expense'&&$('f_ess').checked,fixed:t==='expense'&&$('f_fix').checked,note:$('f_note').value});
-    $('dlg').close();toast(edit?'Transaction updated':'Transaction saved');
+    const ess=t==='expense'&&$('f_ess').checked;
+    const cat=$('f_cat').value;
+    if(edit){
+      toast('Transaction updated','info');
+    } else {
+      const s=smartMsg(t,ess,cat,am);
+      toast(s.m,s.t,3400);
+    }
+    run('save','Transactions',{id:edit&&edit.id,date:$('f_date').value||today(),type:t,category:cat,amount:am,account:$('f_acc').value,essential:ess,fixed:t==='expense'&&$('f_fix').checked,note:$('f_note').value});
+    $('dlg').close();
   }
-  else if(a==='del'){if(confirm('Delete this transaction?')){haptic('del');run('remove','Transactions',edit.id);$('dlg').close();toast('Deleted')}}
+  else if(a==='del'){if(confirm('Delete this transaction?')){haptic('del');run('remove','Transactions',edit.id);$('dlg').close();toast('Deleted','info')}}
   else if(a==='paybill'){
     const bill=D.Bills.find(x=>x.id===id);if(!bill)return;
     haptic('success');
     await run('save','Transactions',{date:today(),type:'expense',category:bill.category,amount:bill.amount,account:'Bank',essential:true,fixed:true,note:`Bill: ${bill.name}`});
-    toast(`${bill.name} marked as paid`);
+    toast(`${bill.name} marked as paid — essentials covered!`,'info');
   }
   else if(a==='addcat'){
     const type=$('cc_type').value,name=$('cc_name').value.trim();
-    if(!name){haptic('warn');return toast('Enter a category name')}
+    if(!name){haptic('warn');return toast('Enter a category name','warn')}
     const cc=customCats();
-    if(cc[type].includes(name)||(type==='expense'?BASE_EX:BASE_IN).includes(name)){haptic('warn');return toast('Category already exists')}
+    if(cc[type].includes(name)||(type==='expense'?BASE_EX:BASE_IN).includes(name)){haptic('warn');return toast('Category already exists','warn')}
     cc[type].push(name);
     haptic('success');
     await run('setting','customCats',JSON.stringify(cc));
-    toast(`Added "${name}"`);
+    toast(`Added "${name}"`,'pos');
   }
   else if(a==='delcat'){
     const cc=customCats(),t=b.dataset.t,c=b.dataset.c;
     cc[t]=cc[t].filter(x=>x!==c);
     haptic('del');
     await run('setting','customCats',JSON.stringify(cc));
-    toast(`Removed "${c}"`);
+    toast(`Removed "${c}"`,'info');
   }
   else if(a==='salary'){
     haptic('success');
     run('settingsBatch',{salary:P($('s_sal').value),salaryDay:Math.min(28,Math.max(1,+$('s_day').value||1))});
-    toast('Salary updated');
+    toast('Salary updated','pos');
   }
-  else if(a==='alloc'){const o={};document.querySelectorAll('[data-al]').forEach(i=>o[i.dataset.al]=+i.value||0);if(Object.values(o).reduce((x,y)=>x+y,0)!==100){haptic('warn');return toast('Percentages must add up to 100')}haptic('success');run('setting','alloc',JSON.stringify(o));toast('Split saved')}
-  else if(a==='budgets'){const o={};document.querySelectorAll('[data-bu]').forEach(i=>{if(+i.value>0)o[i.dataset.bu]=P(i.value)});haptic('success');run('setting','budgets',JSON.stringify(o));toast('Budgets saved')}
-  else if(a==='addbill'){if(!$('b_n').value||!(P($('b_a').value)>0)){haptic('warn');return toast('Enter a name and amount')}haptic('success');run('save','Bills',{name:$('b_n').value,amount:P($('b_a').value),day:+$('b_d').value||1,category:$('b_c').value});toast('Bill added')}
-  else if(a==='delbill'){haptic('del');run('remove','Bills',id);toast('Bill removed')}
-  else if(a==='delgoal'){if(confirm('Remove this goal?')){haptic('del');run('remove','Goals',id);toast('Goal removed')}}
-  else if(a==='addgoal'){if(!$('g_n').value||!(P($('g_t').value)>0)||!$('g_d').value){haptic('warn');return toast('Enter a name, target and date')}haptic('success');run('save','Goals',{name:$('g_n').value,target:P($('g_t').value),date:$('g_d').value});toast('Goal added')}
+  else if(a==='alloc'){const o={};document.querySelectorAll('[data-al]').forEach(i=>o[i.dataset.al]=+i.value||0);if(Object.values(o).reduce((x,y)=>x+y,0)!==100){haptic('warn');return toast('Percentages must add up to 100','warn')}haptic('success');run('setting','alloc',JSON.stringify(o));toast('Split saved','pos')}
+  else if(a==='budgets'){const o={};document.querySelectorAll('[data-bu]').forEach(i=>{if(+i.value>0)o[i.dataset.bu]=P(i.value)});haptic('success');run('setting','budgets',JSON.stringify(o));toast('Budgets saved','pos')}
+  else if(a==='addbill'){if(!$('b_n').value||!(P($('b_a').value)>0)){haptic('warn');return toast('Enter a name and amount','warn')}haptic('success');run('save','Bills',{name:$('b_n').value,amount:P($('b_a').value),day:+$('b_d').value||1,category:$('b_c').value});toast('Bill added','info')}
+  else if(a==='delbill'){haptic('del');run('remove','Bills',id);toast('Bill removed','info')}
+  else if(a==='delgoal'){if(confirm('Remove this goal?')){haptic('del');run('remove','Goals',id);toast('Goal removed','info')}}
+  else if(a==='addgoal'){if(!$('g_n').value||!(P($('g_t').value)>0)||!$('g_d').value){haptic('warn');return toast('Enter a name, target and date','warn')}haptic('success');run('save','Goals',{name:$('g_n').value,target:P($('g_t').value),date:$('g_d').value});toast('Goal added — you got this!','pos')}
   else if(a==='exp'){
     haptic('tap');
     $('csv').value='date,type,category,amount,note\n'+D.Transactions.map(t=>[t.date,t.type,t.category,t.amount/100,t.note].map(csvCell).join(',')).join('\n');
-    toast('Exported to text box');
+    toast('Exported to text box','info');
   }
   else if(a==='imp'){
     const L=$('csv').value.split('\n').map(l=>l.split(',')),o=[];
     L.forEach(c=>{if(c.length<4||!/^\d{4}-\d{2}-\d{2}$/.test(c[0].trim())||!TY[c[1].trim()])return;o.push({date:c[0].trim(),type:c[1].trim(),category:c[2].trim(),amount:P(c[3]),account:'Bank',essential:false,fixed:false,note:c.slice(4).join(' ').trim()})});
-    if(!o.length){haptic('warn');return toast('No valid rows found')}
-    haptic('success');run('importTx',o);toast('Imported '+o.length+' rows');
+    if(!o.length){haptic('warn');return toast('No valid rows found','warn')}
+    haptic('success');run('importTx',o);toast('Imported '+o.length+' rows','pos');
   }
   else if(a==='logout'){
     if(confirm('Sign out of Salary Compass?')){
@@ -1244,7 +1294,7 @@ show('home');
     render();
   } catch (e) {
     render();
-    toast(e.message || 'Error loading data');
+    toast(e.message || 'Error loading data', 'warn');
   } finally {
     setLoading(false);
   }
