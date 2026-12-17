@@ -1,0 +1,9 @@
+{
+  "name": "Salary Compass",
+  "short_name": "Compass",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0b1411",
+  "theme_color": "#13261f",
+  "description": "Personal salary, budget, and expense tracker."
+}
