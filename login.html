@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#13261f" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f2f6f4" media="(prefers-color-scheme: light)">
+<title>Sign In · Salary Compass</title>
+<link href="./index.html" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{
+  --bg:#f2f6f4;
+  --card-solid:#ffffff;
+  --glass:rgba(255,255,255,.82);
+  --ink:#13261f;
+  --mut:#5d7269;
+  --line:rgba(20,38,31,.12);
+  --in:#198754;
+  --in-glow:rgba(25,135,84,.28);
+  --out:#d64545;
+  --hero:linear-gradient(135deg,#0f2920 0%,#1a4a38 55%,#123528 100%);
+}
+@media(prefers-color-scheme:dark){
+  :root{
+    --bg:#0b1411;
+    --card-solid:#15221d;
+    --glass:rgba(16,27,23,.82);
+    --ink:#e9f2ee;
+    --mut:#8ca69b;
+    --line:rgba(233,242,238,.12);
+    --in:#4cc38a;
+    --in-glow:rgba(76,195,138,.32);
+    --out:#f07171;
+    --hero:linear-gradient(135deg,#132f25 0%,#1f523e 55%,#102920 100%);
+  }
+}
+
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{
+  margin:0;min-height:100dvh;display:grid;place-items:center;padding:20px;
+  font:15px/1.5 'Schibsted Grotesk',system-ui,-apple-system,sans-serif;
+  color:var(--ink);
+  background:radial-gradient(circle at 18% 18%, rgba(25,135,84,.22), transparent 45%),
+             radial-gradient(circle at 82% 82%, rgba(15,41,32,.35), transparent 45%),
+             var(--bg);
+  overflow:hidden;perspective:1100px;
+}
+
+/* ---- Top Loading Bar ---- */
+#loader{position:fixed;top:0;left:0;right:0;height:3.5px;z-index:999;opacity:0;pointer-events:none;transition:opacity .2s}
+#loader.active{opacity:1}
+#loader::before{
+  content:"";display:block;height:100%;width:40%;
+  background:linear-gradient(90deg,transparent,var(--in),#6ee7b7,var(--in),transparent);
+  box-shadow:0 0 10px var(--in);animation:slide 1.1s cubic-bezier(.4,0,.2,1) infinite;
+}
+@keyframes slide{0%{transform:translateX(-100%)}100%{transform:translateX(350%)}}
+
+/* ---- Floating 3D Ambient Orbs ---- */
+.orb{position:fixed;border-radius:50%;filter:blur(52px);opacity:.48;pointer-events:none;animation:floatOrb 9s ease-in-out infinite alternate}
+.orb.o1{width:280px;height:280px;background:#198754;top:-70px;left:-60px}
+.orb.o2{width:250px;height:250px;background:#34d399;bottom:-60px;right:-40px;animation-delay:-3s}
+.orb.o3{width:170px;height:170px;background:#0f2920;top:52%;left:62%;animation-delay:-6s}
+@keyframes floatOrb{0%{transform:translate(0,0) scale(1)}100%{transform:translate(28px,-24px) scale(1.12)}}
+
+/* ---- 3D Glass Card ---- */
+.auth-card{
+  position:relative;z-index:2;width:min(410px,100%);
+  background:var(--glass);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);
+  border:1px solid color-mix(in srgb,var(--in) 25%,var(--line));
+  border-radius:24px;padding:30px 24px;
+  box-shadow:0 28px 70px -18px rgba(10,30,22,.45), inset 0 1px 1px rgba(255,255,255,.35);
+  transform-style:preserve-3d;transition:transform .18s ease-out;
+  animation:popIn .45s cubic-bezier(.22,1,.36,1) both;
+}
+@keyframes popIn{from{opacity:0;transform:scale(.94) translateY(14px)}to{opacity:1;transform:scale(1) translateY(0)}}
+
+.auth-badge{
+  width:56px;height:56px;border-radius:16px;margin:0 auto 12px;
+  background:linear-gradient(145deg,#22a06b,#124f36);
+  display:grid;place-items:center;
+  box-shadow:0 12px 24px -6px rgba(25,135,84,.55), inset 0 2px 3px rgba(255,255,255,.4);
+  transform:translateZ(28px);
+}
+h1{font-size:22px;font-weight:800;text-align:center;margin:0 0 4px;letter-spacing:-.4px;transform:translateZ(18px)}
+.auth-sub{text-align:center;color:var(--mut);font-size:13.5px;margin:0 0 20px}
+
+label{display:block;font-size:12.5px;font-weight:600;color:var(--mut);margin:12px 0 4px}
+input,button{font:inherit;font-size:16px;width:100%;border-radius:11px;transition:all .2s ease}
+input{
+  padding:11px 12px;border:1px solid var(--line);background:var(--card-solid);color:var(--ink);
+}
+input:focus{outline:none;border-color:var(--in);box-shadow:0 0 0 3.5px var(--in-glow)}
+
+.pw-wrap{position:relative}
+.pw-wrap input{padding-right:44px}
+.pw-eye{
+  position:absolute;right:6px;top:50%;transform:translateY(-50%);
+  width:34px;height:34px;border:0;background:none;color:var(--mut);cursor:pointer;
+  display:grid;place-items:center;padding:0;font-size:16px;
+}
+.pw-eye:hover{color:var(--ink)}
+.pw-hint{font-size:11.5px;color:var(--mut);margin:5px 0 0;line-height:1.35}
+.auth-err{color:var(--out);font-size:12.5px;font-weight:600;margin:10px 0 0;min-height:18px}
+
+button.primary{
+  margin-top:12px;min-height:48px;border:0;background:var(--hero);color:#fff;
+  font-weight:700;font-size:15px;cursor:pointer;touch-action:manipulation;
+  box-shadow:0 8px 20px -6px rgba(15,41,32,.45);
+}
+button.primary:hover{transform:translateY(-1.5px);filter:brightness(1.06)}
+button.primary:active{transform:scale(.985)}
+
+.auth-div{display:flex;align-items:center;gap:10px;margin:16px 0 8px;color:var(--mut);font-size:12px;font-weight:600}
+.auth-div::before,.auth-div::after{content:"";flex:1;height:1px;background:var(--line)}
+
+button.btn-google{
+  min-height:46px;background:var(--card-solid);color:var(--ink);
+  border:1px solid var(--line);font-weight:600;font-size:14.5px;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;gap:10px;
+  box-shadow:0 4px 12px -4px rgba(0,0,0,.08);touch-action:manipulation;
+}
+button.btn-google:hover{background:var(--bg);transform:translateY(-1px)}
+
+.auth-switch{text-align:center;margin-top:16px;font-size:13px;color:var(--mut)}
+.auth-switch button{
+  display:inline;width:auto;background:none;border:0;color:var(--in);
+  font-weight:700;font-size:13px;cursor:pointer;padding:0 4px;
+}
+</style>
+</head>
+<body>
+<div id="loader" aria-hidden="true"></div>
+<div class="orb o1"></div><div class="orb o2"></div><div class="orb o3"></div>
+
+<div class="auth-card" id="auth-card">
+  <div class="auth-badge" aria-hidden="true">
+    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="9"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76" fill="rgba(255,255,255,.35)"/>
+    </svg>
+  </div>
+  <h1 id="auth-title">Welcome Back</h1>
+  <p class="auth-sub" id="auth-sub">Sign in to access your Salary Compass</p>
+
+  <form id="auth-form" novalidate>
+    <label for="a_email">Email address</label>
+    <input id="a_email" type="email" autocomplete="email" placeholder="you@example.com" required>
+
+    <label for="a_pass">Password</label>
+    <div class="pw-wrap">
+      <input id="a_pass" type="password" autocomplete="current-password" placeholder="Enter password" required>
+      <button type="button" class="pw-eye" id="pw-toggle" aria-label="Show password">👁</button>
+    </div>
+    <p class="pw-hint" id="pw-hint" style="display:none">Min 8 chars, 1 uppercase, 1 number & 1 special character.</p>
+
+    <div class="auth-err" id="auth-err" role="alert"></div>
+    <button type="submit" class="primary" id="auth-submit">Sign In</button>
+  </form>
+
+  <div class="auth-div">OR</div>
+  <button type="button" class="btn-google" id="google-btn">
+    <svg width="18" height="18" viewBox="0 0 24 24"><path fill="#EA4335" d="M12 5c1.6 0 3 .6 4.1 1.6l3.1-3.1C17.3 1.7 14.8.7 12 .7 7.4.7 3.5 3.4 1.6 7.3l3.6 2.8C6.1 7.1 8.8 5 12 5z"/><path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.4h6.5c-.3 1.5-1.1 2.8-2.4 3.6l3.7 2.9c2.2-2 3.7-5 3.7-8.6z"/><path fill="#FBBC05" d="M5.2 14.9c-.2-.7-.4-1.5-.4-2.3s.2-1.6.4-2.3L1.6 7.5C.6 9.5 0 11.7 0 14s.6 4.5 1.6 6.5l3.6-2.8z"/><path fill="#34A853" d="M12 23.3c3.2 0 6-1.1 8-2.9l-3.7-2.9c-1.1.7-2.5 1.2-4.3 1.2-3.2 0-5.9-2.1-6.8-5l-3.6 2.8C3.5 20.6 7.4 23.3 12 23.3z"/></svg>
+    Continue with Google
+  </button>
+
+  <div class="auth-switch">
+    <span id="auth-switch-tx">New here?</span>
+    <button type="button" id="auth-mode-btn">Create account</button>
+  </div>
+</div>
+
+<script>
+// Replace with your real Supabase project keys (same as index.html)
+const SUPABASE_URL = 'https://mafynearfdnwbdxhrect.supabase.co';
+const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1hZnluZWFyZmRud2JkeGhyZWN0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc1MDI4MzksImV4cCI6MjExMzA3ODgzOX0.v1c2LBPy588DF-5vWEZe99XzBfMk1UJkS5xOcgbZfgo';
+const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+const $ = id => document.getElementById(id);
+const setLoading = on => $('loader').classList.toggle('active', !!on);
+const haptic = (p = 10) => { try { navigator.vibrate?.(p); } catch (_) {} };
+
+let authMode = 'login';
+const STRICT_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const STRICT_PW = /^(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/;
+
+// 3D tilt effect on desktop mouse move
+const card = $('auth-card');
+card.addEventListener('pointermove', e => {
+  if (e.pointerType !== 'mouse') return;
+  const r = card.getBoundingClientRect();
+  const x = (e.clientX - r.left) / r.width - 0.5;
+  const y = (e.clientY - r.top) / r.height - 0.5;
+  card.style.transform = `rotateY(${x * 12}deg) rotateX(${-y * 12}deg)`;
+});
+card.addEventListener('pointerleave', () => { card.style.transform = ''; });
+
+$('pw-toggle').onclick = () => {
+  const inp = $('a_pass');
+  inp.type = inp.type === 'password' ? 'text' : 'password';
+};
+
+$('auth-mode-btn').onclick = () => {
+  haptic(10);
+  authMode = authMode === 'login' ? 'signup' : 'login';
+  $('auth-title').textContent = authMode === 'login' ? 'Welcome Back' : 'Create Account';
+  $('auth-sub').textContent = authMode === 'login' ? 'Sign in to access your Salary Compass' : 'Start tracking securely with strict privacy';
+  $('auth-submit').textContent = authMode === 'login' ? 'Sign In' : 'Create Account';
+  $('auth-switch-tx').textContent = authMode === 'login' ? 'New here?' : 'Already have an account?';
+  $('auth-mode-btn').textContent = authMode === 'login' ? 'Create account' : 'Sign in';
+  $('pw-hint').style.display = authMode === 'signup' ? 'block' : 'none';
+  $('auth-err').textContent = '';
+};
+
+$('auth-form').onsubmit = async e => {
+  e.preventDefault();
+  const email = $('a_email').value.trim();
+  const password = $('a_pass').value;
+  $('auth-err').textContent = '';
+
+  if (!STRICT_EMAIL.test(email)) {
+    haptic([20,40,20]);
+    return ($('auth-err').textContent = 'Enter a valid email address.');
+  }
+  if (authMode === 'signup' && !STRICT_PW.test(password)) {
+    haptic([20,40,20]);
+    return ($('auth-err').textContent = 'Password needs 8+ chars, 1 uppercase, 1 number & 1 symbol.');
+  }
+  if (password.length < 6) {
+    haptic([20,40,20]);
+    return ($('auth-err').textContent = 'Enter your password.');
+  }
+
+  setLoading(true);
+  try {
+    const res = authMode === 'login'
+      ? await sb.auth.signInWithPassword({ email, password })
+      : await sb.auth.signUp({ email, password });
+    if (res.error) throw res.error;
+    haptic([12,40,18]);
+    if (res.data.session) window.location.replace('index.html');
+    else $('auth-err').textContent = 'Account created! Check your email to confirm, then sign in.';
+  } catch (err) {
+    haptic([20,40,20]);
+    $('auth-err').textContent = err.message || 'Authentication failed.';
+  } finally {
+    setLoading(false);
+  }
+};
+
+$('google-btn').onclick = async () => {
+  haptic(20);
+  const { error } = await sb.auth.signInWithOAuth({
+    provider: 'google',
+    options: { redirectTo: window.location.origin + window.location.pathname.replace('login.html', 'index.html') }
+  });
+  if (error) { haptic([20,40,20]); $('auth-err').textContent = error.message; }
+};
+
+// If already signed in, jump straight to the dashboard
+sb.auth.getSession().then(({ data }) => {
+  if (data?.session) window.location.replace('index.html');
+});
+</script>
+</body>
+</html>
