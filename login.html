@@ -57,13 +57,55 @@ body{
   to{transform:translate(30px,24px) scale(1.08)}
 }
 
+/* ---- Starting Splash Animation ---- */
+#splash{
+  position:fixed;inset:0;z-index:999;display:grid;place-items:center;
+  background:var(--hero);color:#fff;padding:24px;text-align:center;
+  transition:opacity .55s cubic-bezier(.22,1,.36,1), transform .55s cubic-bezier(.22,1,.36,1);
+}
+#splash.hide{opacity:0;transform:scale(1.06);pointer-events:none}
+.splash-inner{display:flex;flex-direction:column;align-items:center;gap:14px;max-width:320px}
+.splash-logo{
+  width:72px;height:72px;border-radius:22px;
+  background:linear-gradient(145deg,#34d399,#059669);
+  display:grid;place-items:center;
+  box-shadow:0 16px 36px -8px rgba(0,0,0,.45), 0 0 0 0 rgba(110,231,183,.5);
+  animation:logoPop .7s cubic-bezier(.34,1.56,.64,1) both, glowPulse 1.8s ease-in-out infinite;
+}
+.splash-logo svg{animation:needleSpin 1.4s cubic-bezier(.22,1,.36,1) both}
+.splash-title{
+  font-size:26px;font-weight:800;letter-spacing:-.6px;margin:0;
+  animation:fadeUp .55s .15s ease both;
+}
+.splash-quote{
+  font-size:14px;opacity:.88;margin:0;line-height:1.45;
+  animation:fadeUp .55s .3s ease both;
+}
+.splash-bar{
+  width:140px;height:4px;border-radius:999px;background:rgba(255,255,255,.18);
+  overflow:hidden;margin-top:6px;animation:fadeUp .4s .35s ease both;
+}
+.splash-bar i{
+  display:block;height:100%;width:0;border-radius:999px;
+  background:linear-gradient(90deg,#6ee7b7,#fff);
+  animation:loadFill 1.5s cubic-bezier(.4,0,.2,1) forwards;
+}
+@keyframes logoPop{from{opacity:0;transform:scale(.5) rotate(-18deg)}to{opacity:1;transform:scale(1) rotate(0)}}
+@keyframes glowPulse{0%,100%{box-shadow:0 16px 36px -8px rgba(0,0,0,.45), 0 0 0 0 rgba(110,231,183,.45)}50%{box-shadow:0 16px 36px -8px rgba(0,0,0,.45), 0 0 0 18px rgba(110,231,183,0)}}
+@keyframes needleSpin{from{transform:rotate(-160deg)}to{transform:rotate(0)}}
+@keyframes fadeUp{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@keyframes loadFill{to{width:100%}}
+
+/* ---- Main Auth Card ---- */
 .card{
   position:relative;z-index:1;width:100%;max-width:410px;
   background:var(--card);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
   border:1px solid var(--line);border-radius:24px;padding:28px 24px;
-  box-shadow:var(--shadow);animation:popIn .45s cubic-bezier(.22,1,.36,1) both;
+  box-shadow:var(--shadow);
+  opacity:0;transform:translateY(18px) scale(.97);
+  transition:opacity .45s ease, transform .45s cubic-bezier(.22,1,.36,1);
 }
-@keyframes popIn{from{opacity:0;transform:translateY(18px) scale(.97)}to{opacity:1;transform:none}}
+.card.ready{opacity:1;transform:none}
 
 .brand{display:flex;align-items:center;gap:12px;margin-bottom:6px}
 .logo-3d{
@@ -73,7 +115,14 @@ body{
   box-shadow:0 8px 18px -4px rgba(25,135,84,.5), inset 0 2px 3px rgba(255,255,255,.35), inset 0 -3px 5px rgba(0,0,0,.25);
 }
 h1{font-size:22px;margin:0;font-weight:800;letter-spacing:-.5px;line-height:1.15}
-.sub{color:var(--mut);font-size:13.5px;margin:2px 0 20px}
+.sub{color:var(--mut);font-size:13.5px;margin:2px 0 12px}
+
+.motiv-pill{
+  font-size:12.5px;font-weight:600;color:var(--in);
+  background:color-mix(in srgb,var(--in) 11%,transparent);
+  border:1px solid color-mix(in srgb,var(--in) 25%,transparent);
+  padding:8px 12px;border-radius:12px;margin-bottom:16px;line-height:1.35;
+}
 
 .tabs{
   display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;
@@ -140,7 +189,21 @@ button.google:active{transform:scale(.985)}
 <div class="orb a"></div>
 <div class="orb b"></div>
 
-<main class="card">
+<!-- Starting Splash Animation -->
+<div id="splash" aria-hidden="true">
+  <div class="splash-inner">
+    <div class="splash-logo">
+      <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="9"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76" fill="rgba(255,255,255,.35)"/>
+      </svg>
+    </div>
+    <h2 class="splash-title">Salary Compass</h2>
+    <p id="splash-quote" class="splash-quote"></p>
+    <div class="splash-bar"><i></i></div>
+  </div>
+</div>
+
+<main id="auth-card" class="card">
   <div class="brand">
     <div class="logo-3d" aria-hidden="true">
       <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
@@ -150,6 +213,7 @@ button.google:active{transform:scale(.985)}
     <h1>Salary Compass</h1>
   </div>
   <p class="sub">Sign in to access your private salary, budget &amp; goals.</p>
+  <div id="motiv-banner" class="motiv-pill"></div>
 
   <div class="tabs" role="tablist">
     <button id="t-in" class="on" type="button">Sign in</button>
@@ -189,6 +253,32 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 const $ = id => document.getElementById(id);
 const haptic = (ms = 12) => { if (navigator.vibrate) try { navigator.vibrate(ms); } catch (_) {} };
 const goIndex = () => location.replace(new URL('./index.html', location.href).href);
+
+const LOGIN_QUOTES = [
+  'Small daily habits build lasting wealth.',
+  'Know where every rupee goes — own your future.',
+  'Pay yourself first, then enjoy the rest.',
+  'Financial clarity starts with one honest check-in.',
+  'Consistency beats perfection. Welcome back!'
+];
+const WELCOME_MSGS = [
+  'Welcome back! Let’s keep your money on track.',
+  'You’re in! Every check-in moves you closer to your goals.',
+  'Great to see you — ready to make smart moves today?'
+];
+const pick = a => a[Math.floor(Math.random() * a.length)];
+
+// Populate motivational quotes immediately
+$('splash-quote').textContent = pick(LOGIN_QUOTES);
+$('motiv-banner').textContent = pick(LOGIN_QUOTES);
+
+// Reveal auth card after starting splash animation
+const finishSplash = () => {
+  $('splash').classList.add('hide');
+  $('auth-card').classList.add('ready');
+  setTimeout(() => { if ($('splash')) $('splash').style.display = 'none'; }, 600);
+};
+setTimeout(finishSplash, 1550);
 
 let mode = 'in';
 
@@ -247,10 +337,11 @@ $('auth-form').onsubmit = async e => {
 
     if (mode === 'up' && !res.data.session) {
       haptic([12, 40, 18]);
-      setMsg('Account created! Check your email to confirm, then sign in.', 'ok');
+      setMsg('Account created! Check your email to confirm, then start tracking your goals.', 'ok');
     } else {
       haptic([12, 40, 18]);
-      goIndex();
+      setMsg(pick(WELCOME_MSGS), 'ok');
+      setTimeout(goIndex, 700);
     }
   } catch (err) {
     haptic(25);
@@ -263,6 +354,7 @@ $('auth-form').onsubmit = async e => {
 
 $('google-btn').onclick = async () => {
   haptic(14);
+  setMsg('Taking you to Google Sign-In...', 'ok');
   const { error } = await sb.auth.signInWithOAuth({
     provider: 'google',
     options: { redirectTo: new URL('./index.html', location.href).href }
