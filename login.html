@@ -57,7 +57,7 @@ body{
   to{transform:translate(30px,24px) scale(1.08)}
 }
 
-/* ---- Starting Splash Animation ---- */
+/* ---- 2-Second Starting Splash Animation ---- */
 #splash{
   position:fixed;inset:0;z-index:999;display:grid;place-items:center;
   background:var(--hero);color:#fff;padding:24px;text-align:center;
@@ -88,7 +88,7 @@ body{
 .splash-bar i{
   display:block;height:100%;width:0;border-radius:999px;
   background:linear-gradient(90deg,#6ee7b7,#fff);
-  animation:loadFill 1.5s cubic-bezier(.4,0,.2,1) forwards;
+  animation:loadFill 3s cubic-bezier(.4,0,.2,1) forwards;
 }
 @keyframes logoPop{from{opacity:0;transform:scale(.5) rotate(-18deg)}to{opacity:1;transform:scale(1) rotate(0)}}
 @keyframes glowPulse{0%,100%{box-shadow:0 16px 36px -8px rgba(0,0,0,.45), 0 0 0 0 rgba(110,231,183,.45)}50%{box-shadow:0 16px 36px -8px rgba(0,0,0,.45), 0 0 0 18px rgba(110,231,183,0)}}
@@ -189,7 +189,7 @@ button.google:active{transform:scale(.985)}
 <div class="orb a"></div>
 <div class="orb b"></div>
 
-<!-- Starting Splash Animation -->
+<!-- 2-Second Starting Splash Animation -->
 <div id="splash" aria-hidden="true">
   <div class="splash-inner">
     <div class="splash-logo">
@@ -268,17 +268,15 @@ const WELCOME_MSGS = [
 ];
 const pick = a => a[Math.floor(Math.random() * a.length)];
 
-// Populate motivational quotes immediately
 $('splash-quote').textContent = pick(LOGIN_QUOTES);
 $('motiv-banner').textContent = pick(LOGIN_QUOTES);
 
-// Reveal auth card after starting splash animation
 const finishSplash = () => {
   $('splash').classList.add('hide');
   $('auth-card').classList.add('ready');
   setTimeout(() => { if ($('splash')) $('splash').style.display = 'none'; }, 600);
 };
-setTimeout(finishSplash, 1550);
+setTimeout(finishSplash, 3000);
 
 let mode = 'in';
 
@@ -306,7 +304,6 @@ $('pw-eye').onclick = () => {
   haptic(8);
 };
 
-// Redirect immediately if already signed in
 sb.auth.getSession().then(({ data: { session } }) => {
   if (session) goIndex();
 });
