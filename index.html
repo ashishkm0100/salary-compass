@@ -85,13 +85,38 @@ body{
   overscroll-behavior-y:contain;
 }
 
+/* ---- 2-Second Starting Splash Animation ---- */
+#splash{
+  position:fixed;inset:0;z-index:9999;display:grid;place-items:center;
+  background:var(--hero);color:#fff;padding:24px;text-align:center;
+  transition:opacity .55s cubic-bezier(.22,1,.36,1), transform .55s cubic-bezier(.22,1,.36,1);
+}
+#splash.hide{opacity:0;transform:scale(1.06);pointer-events:none}
+.splash-inner{display:flex;flex-direction:column;align-items:center;gap:14px;max-width:320px}
+.splash-logo{
+  width:72px;height:72px;border-radius:22px;
+  background:linear-gradient(145deg,#34d399,#059669);
+  display:grid;place-items:center;
+  box-shadow:0 16px 36px -8px rgba(0,0,0,.45);
+  animation:splashPop .7s cubic-bezier(.34,1.56,.64,1) both, glowPulse 1.8s ease-in-out infinite;
+}
+.splash-logo svg{animation:needleSpin 1.3s cubic-bezier(.22,1,.36,1) both}
+.splash-title{font-size:26px;font-weight:800;letter-spacing:-.6px;margin:0;animation:fadeUp .55s .15s ease both}
+.splash-quote{font-size:14px;opacity:.88;margin:0;line-height:1.45;animation:fadeUp .55s .3s ease both}
+.splash-bar{width:140px;height:4px;border-radius:999px;background:rgba(255,255,255,.18);overflow:hidden;margin-top:6px;animation:fadeUp .4s .35s ease both}
+.splash-bar i{display:block;height:100%;width:0;border-radius:999px;background:linear-gradient(90deg,#6ee7b7,#fff);animation:loadFill 3s cubic-bezier(.4,0,.2,1) forwards}
+@keyframes splashPop{from{opacity:0;transform:scale(.5) rotate(-18deg)}to{opacity:1;transform:scale(1) rotate(0)}}
+@keyframes glowPulse{0%,100%{box-shadow:0 16px 36px -8px rgba(0,0,0,.45),0 0 0 0 rgba(110,231,183,.45)}50%{box-shadow:0 16px 36px -8px rgba(0,0,0,.45),0 0 0 18px rgba(110,231,183,0)}}
+@keyframes needleSpin{from{transform:rotate(-160deg)}to{transform:rotate(0)}}
+@keyframes loadFill{to{width:100%}}
+
 /* ---- Privacy Blur Mode ---- */
 body.priv .amt{filter:blur(7px);user-select:none;transition:filter .25s ease}
 .amt{transition:filter .25s ease}
 
 /* ---- Top Loading Bar ---- */
 #loader{
-  position:fixed;top:0;left:0;right:0;height:3.5px;z-index:9999;
+  position:fixed;top:0;left:0;right:0;height:3.5px;z-index:9998;
   pointer-events:none;opacity:0;transition:opacity .25s ease;
 }
 #loader.active{opacity:1}
@@ -473,10 +498,24 @@ dialog::backdrop{background:rgba(8,18,14,.55);backdrop-filter:blur(4px);animatio
   #msg{bottom:104px}
 }
 @media(min-width:1300px){main{max-width:1200px}}
-@media print{nav,#fab,#loader,#prof-btn,#priv-btn{display:none}}
+@media print{nav,#fab,#loader,#prof-btn,#priv-btn,#splash{display:none}}
 </style>
 </head>
 <body>
+<!-- 2-Second Starting Splash Animation -->
+<div id="splash" aria-hidden="true">
+  <div class="splash-inner">
+    <div class="splash-logo">
+      <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="9"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76" fill="rgba(255,255,255,.35)"/>
+      </svg>
+    </div>
+    <h2 class="splash-title">Salary Compass</h2>
+    <p id="splash-quote" class="splash-quote"></p>
+    <div class="splash-bar"><i></i></div>
+  </div>
+</div>
+
 <div id="loader" aria-hidden="true"></div>
 
 <main>
@@ -1281,10 +1320,25 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
 }
 
 // =========================================================
-// 4. AUTH GUARD & INITIAL LOAD
+// 4. SPLASH (2s), AUTH GUARD & INITIAL LOAD
 // =========================================================
+const WELCOME_QUOTES = [
+  'Small daily habits build lasting wealth.',
+  'Know where every rupee goes — own your future.',
+  'Pay yourself first, then enjoy the rest.',
+  'Consistency beats perfection. Welcome back!'
+];
+$('splash-quote').textContent = pick(WELCOME_QUOTES);
+const hideSplash = () => {
+  const el = $('splash');
+  if (!el) return;
+  el.classList.add('hide');
+  setTimeout(() => { el.style.display = 'none'; }, 600);
+};
+
 show('home');
 (async () => {
+  const start = Date.now();
   setLoading(true);
   try {
     const { data: { session } } = await sb.auth.getSession();
@@ -1297,6 +1351,8 @@ show('home');
     toast(e.message || 'Error loading data', 'warn');
   } finally {
     setLoading(false);
+    const wait = Math.max(0, 3000 - (Date.now() - start));
+    setTimeout(hideSplash, wait);
   }
 })();
 </script>
